@@ -1,0 +1,1265 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 15
+            }
+          ]
+        }
+      },
+      "id": "522d0da4-0237-4e99-a07e-66ec0cd09cd1",
+      "name": "Every 15 Minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2704,
+        -832
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "prospects",
+        "returnAll": true,
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "new"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "approved"
+            },
+            {
+              "keyName": "status",
+              "condition": "eq",
+              "keyValue": "queued"
+            }
+          ]
+        }
+      },
+      "id": "f0945fc2-3c81-4dcc-97c3-946a88bf967b",
+      "name": "Get Active Prospects",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -2480,
+        -832
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "{{SUPABASE_CREDENTIAL_ID}}",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "new",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "new_prospects"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "approved",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "approved_prospects"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3",
+                    "leftValue": "={{ $json.status }}",
+                    "rightValue": "queued",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "queued_prospects"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2bffdb08-03f6-419a-9c88-5e4fce4c9ab9",
+      "name": "Switch by Status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        -2256,
+        -848
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst limited = items.slice(0, 5);\nreturn limited;"
+      },
+      "id": "af24da17-0909-4b60-a77d-e4c8051ada88",
+      "name": "Limit 5 Prospects",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2032,
+        -1024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prospect = $input.item.json;\nconst firstName = prospect.name.split(' ')[0];\n\nconst prompt = `You are an expert outreach specialist writing to a technical recruiter.\n\nRECRUITER CONTEXT:\n- Name: ${prospect.name}\n- Title: ${prospect.title}\n- Company: ${prospect.company}\n- Profile: ${prospect.profile_summary || 'Experienced recruiter'}\n\nYOUR INFO:\n- You run FlowForge.ai, an AI automation studio\n- You build workflow automations that save 8+ hours/week\n- You're looking to connect with recruiters who place technical talent\n\nTASK:\nWrite a personalized LinkedIn message (100-140 words) that:\n1. References their work at ${prospect.company}\n2. Briefly introduces FlowForge.ai's automation services\n3. Mentions you're growing your network of technical recruiters\n4. Asks if they'd be open to connecting\n5. Professional but warm tone\n\nCRITICAL RULES:\n- Use ${firstName} once\n- Mention ${prospect.company}\n- Keep it 100-140 words\n- End with a question\n- Sound genuine, not salesy\n\nOUTPUT ONLY THE MESSAGE TEXT.`;\n\nreturn [{\n  prospect_id: prospect.id,\n  prospect_name: prospect.name,\n  prospect_company: prospect.company,\n  prospect_title: prospect.title,\n  linkedin_url: prospect.linkedin_url,\n  email: prospect.email,\n  outreach_channel: prospect.outreach_channel,\n  gemini_prompt: prompt\n}];"
+      },
+      "id": "c2136747-95a8-4731-81a9-eb0afe72b9a6",
+      "name": "Build Gemini Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1808,
+        -1024
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": $json.gemini_prompt\n    }]\n  }],\n  \"generationConfig\": {\n    \"temperature\": 0.7,\n    \"maxOutputTokens\": 300\n  }\n} }}",
+        "options": {}
+      },
+      "id": "52acc9cf-07e1-4ed8-9bd4-f7faec28463c",
+      "name": "Call Gemini API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1584,
+        -1024
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "{{GEMINI_CREDENTIAL_ID}}",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const geminiResponse = $input.item.json;\nconst promptData = $('Build Gemini Prompt').item.json;\n\nlet generatedText = '';\ntry {\n  generatedText = geminiResponse.candidates[0].content.parts[0].text.trim();\n} catch (error) {\n  return [{error: 'Failed to parse Gemini response', prospect_id: promptData.prospect_id}];\n}\n\nconst wordCount = generatedText.split(/\\s+/).length;\nconst hasName = generatedText.toLowerCase().includes(promptData.prospect_name.split(' ')[0].toLowerCase());\nconst hasCompany = generatedText.toLowerCase().includes(promptData.prospect_company.toLowerCase());\nconst hasCTA = /\\?/.test(generatedText);\n\nconst qualityPass = wordCount >= 80 && wordCount <= 140 && hasName && hasCompany && hasCTA;\n\nreturn [{\n  prospect_id: promptData.prospect_id,\n  prospect_name: promptData.prospect_name,\n  prospect_company: promptData.prospect_company,\n  prospect_title: promptData.prospect_title,\n  linkedin_url: promptData.linkedin_url,\n  email: promptData.email,\n  outreach_channel: promptData.outreach_channel,\n  generated_message: generatedText,\n  word_count: wordCount,\n  quality_passed: qualityPass\n}];"
+      },
+      "id": "4fb0c81b-3be5-4561-b98f-ad2f12f69c6d",
+      "name": "Parse and Validate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1360,
+        -1024
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1",
+              "leftValue": "={{ $json.quality_passed }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "692f0e80-61b6-4390-b873-5e85c2980814",
+      "name": "Filter Quality Pass",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        -1136,
+        -1024
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1",
+                    "leftValue": "={{ $json.email }}",
+                    "rightValue": "=",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEmpty",
+                      "singleValue": true
+                    }
+                  },
+                  {
+                    "id": "2",
+                    "leftValue": "={{ $json.email }}",
+                    "rightValue": {},
+                    "operator": {
+                      "type": "object",
+                      "operation": "notEquals"
+                    }
+                  }
+                ],
+                "combinator": "or"
+              },
+              "renameOutput": true,
+              "outputKey": "=has_email"
+            }
+          ]
+        },
+        "looseTypeValidation": true,
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "a4672f5a-8231-4378-aedf-675f62aef508",
+      "name": "Check Email Available",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        -912,
+        -1024
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prospect = $input.item.json;\nconst firstName = prospect.prospect_name.split(' ')[0];\n\nconst emailPrompt = `Write a professional email to a technical recruiter.\n\nRECRUITER: ${prospect.prospect_name}, ${prospect.prospect_title} at ${prospect.prospect_company}\n\nYOUR INFO:\n- You run FlowForge.ai, an AI automation studio\n- You build workflow automations that save 8+ hours/week\n- Looking to connect with recruiters who place technical talent\n\nTASK:\nWrite a brief professional email (80-100 words):\n1. Brief introduction of FlowForge.ai\n2. Replace [Your Name] with \"Talha Zaigham\"\n2. Value for recruiters (finding you great candidates through your network)\n3. Request to connect on LinkedIn\n4. Warm, professional tone\n\nOUTPUT FORMAT:\nSubject: [subject line]\n\n[email body]`;\n\nreturn [{\n  ...prospect,\n  email_prompt: emailPrompt\n}];"
+      },
+      "id": "f30e0eec-d942-467e-970a-bed9744d16df",
+      "name": "Generate Email Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -688,
+        -1088
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash-exp:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {\n  \"contents\": [{\n    \"parts\": [{\n      \"text\": $json.email_prompt\n    }]\n  }],\n  \"generationConfig\": {\n    \"temperature\": 0.7,\n    \"maxOutputTokens\": 200\n  }\n} }}",
+        "options": {}
+      },
+      "id": "5d26ee0f-fa17-49f9-bc8c-30a952bc6cb9",
+      "name": "Generate Email with Gemini",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -464,
+        -1088
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "{{GEMINI_CREDENTIAL_ID}}",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.item.json;\nconst prospect = $('Generate Email Prompt').item.json;\n\nlet emailText = response.candidates[0].content.parts[0].text.trim();\n\nconst subjectMatch = emailText.match(/Subject:\\s*(.+)/);\nconst subject = subjectMatch ? subjectMatch[1].trim() : 'Quick intro - FlowForge.ai';\n\nconst body = emailText.replace(/Subject:.*\\n/, '').trim();\n\nreturn [{\n  ...prospect,\n  email_subject: subject,\n  email_body: body\n}];"
+      },
+      "id": "00fb3fa2-804f-4cb2-9bca-8b78fd1eb1dc",
+      "name": "Parse Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -240,
+        -1088
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "={{ $json.email_subject }}",
+        "emailType": "text",
+        "message": "={{ $json.email_body }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "648888eb-c299-4a4e-98d7-a7107ab07cd8",
+      "name": "Send Gmail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -16,
+        -1088
+      ],
+      "webhookId": "51488cf0-3375-4428-bd91-82042591ce74",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "{{GMAIL_CREDENTIAL_ID}}",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "prospects",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $('Parse Email').item.json.prospect_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "email_sent_at",
+              "fieldValue": "={{ $now.toISO() }}"
+            },
+            {
+              "fieldId": "email_status",
+              "fieldValue": "sent"
+            },
+            {
+              "fieldId": "ai_message",
+              "fieldValue": "={{ $json.generated_message }}"
+            }
+          ]
+        }
+      },
+      "id": "192ebedf-efae-4249-8bb9-31dd0848153e",
+      "name": "Mark Email Sent",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        432,
+        -1088
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "{{SUPABASE_CREDENTIAL_ID}}",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "prospects",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.prospect_id || $json.id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "ai_message",
+              "fieldValue": "={{ $json.generated_message }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "ai_generated"
+            },
+            {
+              "fieldId": "generated_at",
+              "fieldValue": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "2078dd2b-a20d-4ba9-bf0d-9535099fc5e3",
+      "name": "Update Prospect DB",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        656,
+        -1024
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "{{SUPABASE_CREDENTIAL_ID}}",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "=📬 **New LinkedIn Outreach**\n\n👤 {{ $json.name }}\n🏢 {{ $json.title }} @ {{ $json.company }}\n📧 {{ $json.email ? '✅ Email sent: ' + $json.email : '❌ No email' }}\n\n📝 **LinkedIn Message:**\n```\n{{ $json.ai_message }}\n```",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🔗 Open LinkedIn",
+                    "additionalFields": {
+                      "url": "={{ $json.linkedin_url }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✅ Sent",
+                    "additionalFields": {
+                      "callback_data": "=sent:{{ $json.id }}"
+                    }
+                  },
+                  {
+                    "text": "❌ Skip",
+                    "additionalFields": {
+                      "callback_data": "=reject:{{ $json.id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "fb06bb4d-ff03-4c14-8dc3-13c2409ba455",
+      "name": "Send Approval Request",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        -1024
+      ],
+      "webhookId": "71868261-7d16-46a6-a5b4-f3b46e674cfc",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const prospect = $input.item.json;\nreturn [{prospect_id: prospect.id, scheduled_send_time: new Date().toISOString()}];"
+      },
+      "id": "105885bb-d652-4fa7-9e8e-0f311e77e268",
+      "name": "Queue Immediately",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2032,
+        -832
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "prospects",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.prospect_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "scheduled_send_time",
+              "fieldValue": "={{ $json.scheduled_send_time }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "queued"
+            }
+          ]
+        }
+      },
+      "id": "0c8dc337-f6f2-4f43-ba7f-084c52d69d94",
+      "name": "Queue Prospect",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -1808,
+        -832
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "{{SUPABASE_CREDENTIAL_ID}}",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "=⏰ **READY TO SEND**\n\n👤 {{ $json.name }}\n🏢 {{ $json.company }}\n{{ $json.email_sent_at ? '✅ Email already sent' : '' }}\n\n📋 **Copy this:**\n```\n{{ $json.ai_message }}\n```",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "🔗 Open LinkedIn",
+                    "additionalFields": {
+                      "url": "={{ $json.linkedin_url }}"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "✓ Sent",
+                    "additionalFields": {
+                      "callback_data": "=sent:{{ $json.id }}"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "id": "df9555a4-aee6-4ff5-9a50-c11315899a5f",
+      "name": "Send Time Notification",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -2032,
+        -640
+      ],
+      "webhookId": "8d4981a6-f8f2-4a92-a267-daad450991e2",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "telegram-bot",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "bca7a412-0bce-487f-9f39-1272180eec12",
+      "name": "Webhook - Telegram",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -2704,
+        -224
+      ],
+      "webhookId": "telegram-bot"
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.item.json.body;\nconsole.log('Webhook:', JSON.stringify(data, null, 2));\n\nlet action = '';\nlet prospectId = '';\n\nif (data.callback_query) {\n  const parts = data.callback_query.data.split(':');\n  action = parts[0];\n  prospectId = parts[1];\n}\n\nreturn [{action, prospect_id: prospectId}];"
+      },
+      "id": "8fe70e36-c293-4edc-8da4-09b75468ec22",
+      "name": "Parse Telegram Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2480,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "1",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "approve",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "approve"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "reject",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "reject"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "3",
+                    "leftValue": "={{ $json.action }}",
+                    "rightValue": "sent",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "sent"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "eee5fa2a-dcbd-4848-8b85-2e23bc1e6712",
+      "name": "Switch by Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.3,
+      "position": [
+        -2256,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "prospects",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.prospect_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "approved"
+            },
+            {
+              "fieldId": "approved_at",
+              "fieldValue": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "aa13ea2f-9bfb-46d6-87c2-a5a0886eaa60",
+      "name": "Mark Approved",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -2032,
+        -416
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "{{SUPABASE_CREDENTIAL_ID}}",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "✅ Approved! Will queue automatically.",
+        "additionalFields": {}
+      },
+      "id": "1eea9bef-7376-4278-af14-b3a814ab85e3",
+      "name": "Confirm Approval",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1808,
+        -416
+      ],
+      "webhookId": "8371560f-d371-45fb-95bd-7b7c969bb90f",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "prospects",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.prospect_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "rejected"
+            },
+            {
+              "fieldId": "rejected_at",
+              "fieldValue": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "9cc497cd-125a-4ddb-9a2d-1d0eb7a5225d",
+      "name": "Mark Rejected",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -2032,
+        -176
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "{{SUPABASE_CREDENTIAL_ID}}",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "❌ Skipped. Won't contact.",
+        "additionalFields": {}
+      },
+      "id": "8e4e5532-b98c-4446-b4b1-d21a4f4cb2d9",
+      "name": "Confirm Rejection",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1808,
+        -32
+      ],
+      "webhookId": "8151190d-8b50-46eb-993d-00794ea331b7",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "prospects",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.prospect_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "sent"
+            },
+            {
+              "fieldId": "actual_send_time",
+              "fieldValue": "={{ $now.toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "9449f215-375f-44e7-88be-f6e4c1f84ece",
+      "name": "Mark as Sent",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -2032,
+        112
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "{{SUPABASE_CREDENTIAL_ID}}",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "{{TELEGRAM_CHAT_ID}}",
+        "text": "✅ Marked as sent! 🚀",
+        "additionalFields": {}
+      },
+      "id": "d1692b70-4a48-4067-bea0-d95b2474c39c",
+      "name": "Confirm Sent",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1808,
+        160
+      ],
+      "webhookId": "562f5455-a6d2-4ca4-9e8f-f1707b7bf898",
+      "credentials": {
+        "telegramApi": {
+          "id": "{{TELEGRAM_CREDENTIAL_ID}}",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK",
+        "options": {}
+      },
+      "id": "03f712ec-a72a-4f0d-9985-6bb141ab8728",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [
+        -1808,
+        -224
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get Gmail response\nconst gmailResponse = $input.item.json;\n\n// Get original prospect data from Parse Email node\nconst prospectData = $('Parse Email').item.json;\n\n// Merge them - prospect data + gmail confirmation\nreturn [{\n  ...prospectData,\n  gmail_message_id: gmailResponse.id,\n  gmail_thread_id: gmailResponse.threadId\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        -1088
+      ],
+      "id": "d15c2891-b1e4-43fb-ae0a-42f8f091f82c",
+      "name": "Restore Prospect Data"
+    }
+  ],
+  "connections": {
+    "Every 15 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Get Active Prospects",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Active Prospects": {
+      "main": [
+        [
+          {
+            "node": "Switch by Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch by Status": {
+      "main": [
+        [
+          {
+            "node": "Limit 5 Prospects",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Queue Immediately",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send Time Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Limit 5 Prospects": {
+      "main": [
+        [
+          {
+            "node": "Build Gemini Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Gemini Prompt": {
+      "main": [
+        [
+          {
+            "node": "Call Gemini API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Gemini API": {
+      "main": [
+        [
+          {
+            "node": "Parse and Validate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse and Validate": {
+      "main": [
+        [
+          {
+            "node": "Filter Quality Pass",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter Quality Pass": {
+      "main": [
+        [
+          {
+            "node": "Check Email Available",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Email Available": {
+      "main": [
+        [
+          {
+            "node": "Generate Email Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Prospect DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Email Prompt": {
+      "main": [
+        [
+          {
+            "node": "Generate Email with Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Email with Gemini": {
+      "main": [
+        [
+          {
+            "node": "Parse Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Email": {
+      "main": [
+        [
+          {
+            "node": "Send Gmail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Gmail": {
+      "main": [
+        [
+          {
+            "node": "Restore Prospect Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Email Sent": {
+      "main": [
+        [
+          {
+            "node": "Update Prospect DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Prospect DB": {
+      "main": [
+        [
+          {
+            "node": "Send Approval Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue Immediately": {
+      "main": [
+        [
+          {
+            "node": "Queue Prospect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook - Telegram": {
+      "main": [
+        [
+          {
+            "node": "Parse Telegram Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Telegram Response": {
+      "main": [
+        [
+          {
+            "node": "Switch by Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Switch by Action": {
+      "main": [
+        [
+          {
+            "node": "Mark Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Approved": {
+      "main": [
+        [
+          {
+            "node": "Confirm Approval",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Rejected": {
+      "main": [
+        [
+          {
+            "node": "Confirm Rejection",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Sent": {
+      "main": [
+        [
+          {
+            "node": "Confirm Sent",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Restore Prospect Data": {
+      "main": [
+        [
+          {
+            "node": "Mark Email Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {}
+}
